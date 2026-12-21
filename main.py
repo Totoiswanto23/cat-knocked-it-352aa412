@@ -21,7 +21,10 @@ def validate(entry: str) -> str:
 
     The gate is 1-280 characters on a single line. Anything else is a
     programming error in this file, so fail loudly instead of writing
-    an entry the checker would reject.
+    an entry the checker would reject. The checks are deliberately
+    stricter than the gate itself: tabs, control characters, doubled
+    spaces, and a missing sentence-ending punctuation mark would all
+    read as sloppy output even if a lenient checker let them through.
     """
     if not 1 <= len(entry) <= MAX_CHARS:
         raise ValueError(
@@ -31,6 +34,14 @@ def validate(entry: str) -> str:
         raise ValueError("entry must be a single line, no line breaks")
     if entry != entry.strip():
         raise ValueError("entry must not have leading/trailing whitespace")
+    if "\t" in entry:
+        raise ValueError("entry must use plain spaces, not tabs")
+    if "  " in entry:
+        raise ValueError("entry must not contain doubled spaces")
+    if any(ord(char) < 32 or ord(char) == 127 for char in entry):
+        raise ValueError("entry must not contain control characters")
+    if not entry[-1] in ".!?":
+        raise ValueError("entry must end with sentence punctuation")
     return entry
 
 
@@ -41,9 +52,21 @@ def output_dir() -> Path:
     return out_dir
 
 
+def write_entry(entry: str, out_dir: Path) -> Path:
+    """Write ``entry`` to ``entry.txt`` atomically.
+
+    Writing to a sibling temp file and renaming means a checker that
+    reads the output mid-write can never observe a truncated entry.
+    """
+    target = out_dir / "entry.txt"
+    tmp = out_dir / "entry.txt.tmp"
+    tmp.write_text(entry + "\n", encoding="utf-8")
+    tmp.replace(target)
+    return target
+
+
 def main() -> None:
-    entry = validate(ENTRY)
-    (output_dir() / "entry.txt").write_text(entry + "\n", encoding="utf-8")
+    write_entry(validate(ENTRY), output_dir())
 
 
 if __name__ == "__main__":
